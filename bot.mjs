@@ -8,18 +8,21 @@ export function config(env) {
   };
   const token = required('BOT_TOKEN');
   const channel = required('CHANNEL_ID');
-  const admin = required('ADMIN_USERNAME').replace(/^@/, '');
   if (!/^\d+:[\w-]+$/.test(token)) throw Error('Проверьте BOT_TOKEN');
   if (!/^-100\d+$/.test(channel)) throw Error('Проверьте CHANNEL_ID');
-  if (!/^\w{5,32}$/.test(admin)) throw Error('Проверьте ADMIN_USERNAME');
   function button(text, key) {
     const url = required(key);
     if (!URL.canParse(url) || new URL(url).protocol !== 'https:') throw Error('Проверьте ' + key);
     return { text, url };
   }
+  const site = button('Сайт', 'SITE_URL');
+  const contacts = new URL(site.url);
+  contacts.pathname = contacts.pathname.replace(/\/+$/, '') + '/contacts';
+  contacts.search = '';
+  contacts.hash = '';
   return { token, channel, text: required('MESSAGE_TEXT'), keyboard: [
-    [button('Сайт', 'SITE_URL'), button('ВКонтакте', 'VK_URL')],
-    [button('Ютуб', 'YOUTUBE_URL'), { text: 'Контакты', url: 'https://t.me/' + admin }]
+    [site, button('ВКонтакте', 'VK_URL')],
+    [button('Ютуб', 'YOUTUBE_URL'), { text: 'Контакты', url: contacts.href }]
   ] };
 }
 

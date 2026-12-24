@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { config, handler } from './bot.mjs';
 
 const settings = config({...parseEnv(readFileSync('.env.example', 'utf8')),
-  BOT_TOKEN:'12:abc', CHANNEL_ID:'-100123', ADMIN_USERNAME:'@admin'});
+  BOT_TOKEN:'12:abc', CHANNEL_ID:'-100123'});
 const message = {chat:{id:-99}, message_id:7, sender_chat:{id:-100123}, is_automatic_forward:true};
 
 test('reply and buttons', async () => {
@@ -20,7 +20,7 @@ test('reply and buttons', async () => {
   assert.equal(sent[0].reply_parameters.message_id, 7);
   assert.equal(sent[0].text, 'Полезные ссылки');
   assert.deepEqual(sent[0].reply_markup.inline_keyboard.flat().map(b => b.url),
-    ['https://detiapofeoza.ru','https://vk.ru/childrenofapotheosis','https://www.youtube.com/@deti_apofeoza','https://t.me/admin']);
+    ['https://detiapofeoza.ru','https://vk.ru/childrenofapotheosis','https://www.youtube.com/@deti_apofeoza','https://detiapofeoza.ru/contacts']);
 });
 test('ignore edits, manual forwards and other channels', async () => {
   const handle = handler(settings, () => assert.fail(), ':memory:');
