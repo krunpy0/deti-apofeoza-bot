@@ -10,7 +10,7 @@
 
 ```powershell
 python -m pip install -r requirements.txt
-python start.py
+python bot.py
 ```
 
 Опубликуйте тестовый пост в канале. Бот ответит в связанной группе одним сообщением с четырьмя кнопками. Для альбома отправляется один ответ.
@@ -23,8 +23,12 @@ python start.py
 python -m unittest -v
 ```
 
+## FadeHost
+
+FadeHost запускает `python bot.py` и передаёт токен через `TELEGRAM_BOT_TOKEN`. В панели задайте также `CHANNEL_ID`, `MESSAGE_TEXT`, `SITE_URL`, `VK_URL` и `YOUTUBE_URL` по примеру из `.env.example`. Если задан `BOT_TOKEN`, бот использует его в первую очередь.
+
 ## Render Web Service
 
-Выберите Python и укажите Build Command `python -m pip install -r requirements.txt`, Start Command `python start.py` и Health Check Path `/health`. Добавьте переменные из `.env` в Environment. Сервер слушает `0.0.0.0` на порту `PORT` (по умолчанию 10000).
+Выберите Python и укажите Build Command `python -m pip install -r requirements.txt`, Start Command `python bot.py` и Health Check Path `/health`. Добавьте переменные из `.env` в Environment. Сервер слушает `0.0.0.0` на порту `PORT` (по умолчанию 10000).
 
 `GET /health` возвращает HTTP 200 и `{"status":"ok"}`, пока отвечает сам HTTP-сервер. Доступность Telegram этим запросом не проверяется. При засыпании сервиса бот перестаёт получать обновления до пробуждения. Для сохранения истории между деплоями нужен постоянный диск для файла SQLite.

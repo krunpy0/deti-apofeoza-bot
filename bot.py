@@ -1,89 +1,101 @@
-import re
+import json
+import logging
+import os
 import sqlite3
-from dataclasses import dataclass
-from urllib.parse import urlsplit
+import threading
+import time
+from contextlib import closing
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from dotenv import load_dotenv
+
+from health import health_server
+from post_handler import PostHandler, config
 
 
-@dataclass(frozen=True)
-class Settings:
-    token: str
-    channel: str
-    text: str
-    keyboard: list[list[dict[str, str]]]
+class TelegramError(Exception):
+    def __init__(self, method, description, status, delay=None):
+        super().__init__(f"{method} — {description}")
+        self.status = status
+        self.delay = delay
 
 
-def config(env):
-    def required(key):
-        value = env.get(key, "").strip()
-        if not value:
-            raise ValueError(f"Заполните {key} в .env")
-        return value
+def telegram_api(token, method, body):
+    request = Request(
+        f"https://api.telegram.org/bot{token}/{method}",
+        data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        response = urlopen(request, timeout=45)
+    except HTTPError as error:
+        response = error
 
-    def button(text, key):
-        url = required(key)
+    with response:
+        status = response.code
         try:
-            parsed = urlsplit(url)
-            parsed.port
-            if parsed.scheme == "https" and parsed.hostname:
-                return {"text": text, "url": url}
-        except ValueError:
-            pass
-        raise ValueError(f"Проверьте {key}")
-
-    token = required("BOT_TOKEN")
-    channel = required("CHANNEL_ID")
-    if not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", token):
-        raise ValueError("Проверьте BOT_TOKEN")
-    if not re.fullmatch(r"-100[0-9]+", channel):
-        raise ValueError("Проверьте CHANNEL_ID")
-
-    site = button("Сайт", "SITE_URL")
-    parsed = urlsplit(site["url"])
-    contacts = parsed._replace(path=parsed.path.rstrip("/") + "/contacts", query="", fragment="")
-    return Settings(token, channel, required("MESSAGE_TEXT"), [
-        [site, button("ВКонтакте", "VK_URL")],
-        [button("Ютуб", "YOUTUBE_URL"), {"text": "Контакты", "url": contacts.geturl()}],
-    ])
+            data = json.load(response)
+        except (ValueError, UnicodeError) as error:
+            raise TelegramError(method, "Некорректный ответ Telegram", status) from error
+    if not data["ok"]:
+        raise TelegramError(
+            method, data["description"], data["error_code"],
+            data.get("parameters", {}).get("retry_after"),
+        )
+    return data["result"]
 
 
-class PostHandler:
-    def __init__(self, settings, send, file="comments.sqlite"):
-        self.settings = settings
-        self.send = send
-        self.db = sqlite3.connect(file)
+def poll(token, handle):
+    request = {"timeout": 30, "allowed_updates": ["message"]}
+    while True:
         try:
-            self.db.execute("CREATE TABLE IF NOT EXISTS posts (id TEXT PRIMARY KEY)")
-        except sqlite3.Error:
-            self.db.close()
-            raise
+            for update in telegram_api(token, "getUpdates", request):
+                try:
+                    handle(update)
+                except TelegramError as error:
+                    if error.status not in (400, 403):
+                        raise
+                    logging.error("Пропущено сообщение %s: %s",
+                                  update.get("message", {}).get("message_id"), error)
+                request["offset"] = update["update_id"] + 1
+        except TelegramError as error:
+            if error.status in (401, 404, 409):
+                raise
+            logging.error("%s", error)
+            time.sleep(error.delay or 5)
+        except OSError as error:
+            logging.error("Ошибка соединения с Telegram (%s)", type(error).__name__)
+            time.sleep(5)
 
-    def close(self):
-        self.db.close()
 
-    def __call__(self, update):
-        message = update.get("message")
-        if not message or not message.get("is_automatic_forward"):
-            return
-        sender = message.get("sender_chat") or {}
-        if str(sender.get("id")) != self.settings.channel:
-            return
+def main():
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    load_dotenv(".env", encoding="utf-8-sig", interpolate=False)
+    try:
+        settings = config(os.environ)
+        port = int(os.environ.get("PORT") or "10000")
 
-        chat_id = message["chat"]["id"]
-        message_id = message["message_id"]
-        album = message.get("media_group_id")
-        post_id = f"album-{album}" if album else message_id
-        key = f"{self.settings.channel}/{chat_id}/{post_id}"
-        if self.db.execute("SELECT 1 FROM posts WHERE id = ?", (key,)).fetchone():
-            return
+        def send_message(body):
+            return telegram_api(settings.token, "sendMessage", body)
 
-        self.send({
-            "chat_id": chat_id,
-            "text": self.settings.text,
-            "reply_parameters": {
-                "message_id": message_id,
-                "allow_sending_without_reply": False,
-            },
-            "reply_markup": {"inline_keyboard": self.settings.keyboard},
-        })
-        with self.db:
-            self.db.execute("INSERT INTO posts VALUES (?)", (key,))
+        with closing(PostHandler(settings, send_message)) as handle:
+            with health_server("0.0.0.0", port) as server:
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    logging.info("Запускаю бота для канала %s", settings.channel)
+                    poll(settings.token, handle)
+                finally:
+                    server.shutdown()
+                    thread.join()
+    except KeyboardInterrupt:
+        return 0
+    except (ValueError, OSError, sqlite3.Error, TelegramError) as error:
+        logging.error("%s", error)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

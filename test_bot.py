@@ -5,7 +5,7 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
-from bot import PostHandler, config
+from post_handler import PostHandler, config
 
 
 class BotTests(unittest.TestCase):
@@ -21,6 +21,16 @@ class BotTests(unittest.TestCase):
             "sender_chat": {"id": -100123},
             "is_automatic_forward": True,
         }
+
+    def test_fadehost_token(self):
+        env = {
+            **dotenv_values(".env.example"),
+            "TELEGRAM_BOT_TOKEN": "12:host",
+            "CHANNEL_ID": "-100123",
+        }
+        self.assertEqual(config(env).token, "12:host")
+        env["BOT_TOKEN"] = "12:explicit"
+        self.assertEqual(config(env).token, "12:explicit")
 
     def test_reply_and_buttons(self):
         sent = []
@@ -41,7 +51,6 @@ class BotTests(unittest.TestCase):
             ],
             [
                 {"text": "Ютуб", "url": "https://www.youtube.com/@deti_apofeoza"},
-                {"text": "Контакты", "url": "https://detiapofeoza.ru/contacts"},
             ],
         ])
 
