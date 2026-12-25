@@ -46,7 +46,6 @@ class BotTests(unittest.TestCase):
         self.assertEqual(reply["text"], "Полезные ссылки")
         self.assertEqual(reply["reply_markup"]["inline_keyboard"], [
             [
-                {"text": "Сайт", "url": "https://detiapofeoza.ru"},
                 {"text": "ВКонтакте", "url": "https://vk.ru/childrenofapotheosis"},
             ],
             [

@@ -39,10 +39,20 @@ def config(env):
     if not re.fullmatch(r"-100[0-9]+", channel):
         raise ValueError("Проверьте CHANNEL_ID")
 
-    site = button("Сайт", "SITE_URL")
+    # Чтобы вернуть сайт и контакты, раскомментируйте эти три строки
+    # и обе кнопки ниже. Для них нужен SITE_URL.
+    # site = button("Сайт", "SITE_URL")
+    # parsed = urlsplit(site["url"])
+    # contacts = parsed._replace(path=parsed.path.rstrip("/") + "/contacts", query="", fragment="")
     return Settings(token, channel, required("MESSAGE_TEXT"), [
-        [site, button("ВКонтакте", "VK_URL")],
-        [button("Ютуб", "YOUTUBE_URL")],
+        [
+            # site,
+            button("ВКонтакте", "VK_URL"),
+        ],
+        [
+            button("Ютуб", "YOUTUBE_URL"),
+            # {"text": "Контакты", "url": contacts.geturl()},
+        ],
     ])
 
 
